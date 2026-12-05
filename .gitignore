@@ -2,3 +2,4 @@ _site
 .sass-cache
 runtool-content-rollout-plan.md
 /.idea/
+.playwright-mcp/
