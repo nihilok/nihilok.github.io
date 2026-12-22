@@ -1,4 +1,5 @@
 ---
+date: 2026-12-22
 layout: post
 title: "Your Keyring Is on the Other Monitor"
 ---
