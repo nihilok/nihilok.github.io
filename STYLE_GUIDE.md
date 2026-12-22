@@ -117,6 +117,10 @@ Anchor high-level technical concepts to mundane physical realities:
 - **Transitions:** *"Yes, I know."*, *"Here's the problem:"*, *"The fix was obvious:"*, *"Enter my..."*, *"What if the agent already knew?"*
 - **Phrasing:** *"in a nutshell"*, *"out of the box"*, *"zero guessing"*, *"the maths"*.
 
+### Punctuation: Colons, Semicolons & Parentheses Over Em Dashes
+- **Prefer colons (`:`), semicolons (`;`), and parentheses (`()`) over em dashes (`—`)** wherever they can do the same job: colons to introduce explanations/examples/definitions, semicolons to link closely related clauses, and parentheses (or commas) for mid-sentence asides.
+- **Avoid tight/unspaced em dashes (`word—word`).** Only reach for a spaced em dash (` — `) when you deliberately want dramatic emphasis that parentheses or a colon would flatten.
+
 ### Words to Ban (The AI / Corporate Slop List)
 Never use corporate marketing fluff or generated AI cliches:
 - ❌ *"delve"* / *"delving into"*
@@ -152,6 +156,7 @@ Before publishing any draft or post, verify:
 - [ ] Does the first paragraph throw the reader immediately into an active, relatable scene?
 - [ ] Is there any throat-clearing in the intro that can be deleted?
 - [ ] Are all spellings in British English (*learnt, behaviour, realised, maths*)?
+- [ ] Are colons/semicolons/parentheses used in place of em dashes wherever possible (and zero tight `word—word` dashes)?
 - [ ] Did you coin or reinforce a sticky, memorable term?
 - [ ] Are competitors treated fairly with star counts and genuine respect?
 - [ ] Is there an empirical contrast (before/after snippet, table, or numbers)?
