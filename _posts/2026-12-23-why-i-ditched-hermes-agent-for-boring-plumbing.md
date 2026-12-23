@@ -1,4 +1,5 @@
 ---
+date: 2026-12-23
 layout: post
 title: "Why I Ditched Hermes Agent for Boring Plumbing"
 ---
