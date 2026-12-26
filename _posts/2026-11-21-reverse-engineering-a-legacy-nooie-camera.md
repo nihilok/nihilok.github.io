@@ -8,25 +8,15 @@ I bought a Nooie Cam 360 (`IPC100B`) five years ago when my son was a baby. For 
 
 Now that reverse engineering a proprietary protocol is fairly trivial, I finally decided to pull it into Home Assistant (and from there into Google Home and onto the TV).
 
-You spin up `nooie-proxy`, hit connect, and get `code=1104` on `create_session`. Or, if it gets past session creation, it sits there for thirty seconds waiting on a WebRTC `SdpOffer` answer that never arrives.
-
-Oh, and if you logged in with the same Nooie account your phone uses, it just kicked your phone out of the app too.
-
-Welcome to **The WebRTC Cliff**.
+You spin up `nooie-proxy`, hit connect, and get `code=1104` on `create_session`. Or, if it gets past session creation, it sits there for thirty seconds waiting on a WebRTC `SdpOffer` answer that never arrives. Oh, and if you logged in with the same Nooie account your phone uses, it just kicked your phone out of the app too.
 
 [`ltrgoddard/hass-nooie`](https://github.com/ltrgoddard/hass-nooie) and [`ltrgoddard/nooie-proxy`](https://github.com/ltrgoddard/nooie-proxy) (`v0.3.1`) are tidy, well-built tools for newer Nooie cameras that speak WebRTC (`aiortc` + WebSocket signalling). They even include partial `apeman.py` and `twofish.py` scaffolding. But older hardware (`IPC100`, `IPC100A`, `IPC100B`, `IPC100C`, `IPC100D`, `IPC200A`, tracked in `hass-nooie#3`) does not speak WebRTC at all. It speaks Apeman's legacy UDP P2P protocol (`hb_domain:hb_port`).
 
-No RTSP. No ONVIF. No WebRTC.
+There's no RTSP, no ONVIF, and no WebRTC: just a stubborn plastic dome sitting on `192.168.1.151` (firmware `4.4.18`) waiting for an Android app to talk to it. So I unpacked the Android APK.
 
-Just a stubborn plastic dome sitting on `192.168.1.151` (firmware `4.4.18`) waiting for an Android app to talk to it. So I unpacked the Android APK.
+## The unstripped gift (`libnooie.so`)
 
----
-
-## 1. The Unstripped Gift (`libnooie.so`)
-
-Unpacking `com.nooie.home` (`v3.9.7`, `config.arm64_v8a.apk`) dropped a 10.9 MB ARM64 shared library on disk: `libnooie.so`.
-
-And whoever shipped the build forgot to strip it. **10,216 exported symbols**, sitting right there in plain sight.
+Unpacking `com.nooie.home` (`v3.9.7`, `config.arm64_v8a.apk`) dropped a 10.9 MB ARM64 shared library on disk: `libnooie.so`. Whoever shipped the build forgot to strip it, leaving **10,216 exported symbols** sitting right there in plain sight.
 
 Between the symbols and disassembling the init paths, the entire legacy Apeman P2P stack unfolded step by step:
 
@@ -36,9 +26,7 @@ Between the symbols and disassembling the init paths, the entire legacy Apeman P
 
 That gets you through the door. What happens *after* the punch is where things get interesting.
 
----
-
-## 2. The Transport Plot Twist: ENet and Partial Twofish-CBC
+## The transport plot twist: ENet and partial Twofish-CBC
 
 Disassembling `apeman_reliable_udp_init` revealed that the "proprietary" reliable UDP layer isn't custom at all: **it wraps standard ENet (`libenet7`)**, bound to the exact same local UDP IP:port used for the `P2pConn` handshake, with two channels (channel `1` reliable for commands).
 
@@ -55,9 +43,7 @@ Media packets then arrive with a 16-byte header starting with `0xaa55`, packet `
 
 Encrypting only the first 256 bytes of an Annex-B video frame keeps CPU load down on cheap camera silicon while scrambling the slice headers enough to make raw captures useless without the key.
 
----
-
-## 3. On-Demand Streaming on `pi5` (Without Waking It 24/7)
+## On-demand streaming on `pi5` (without waking it 24/7)
 
 Since this is a kids' room camera, I did not want it streaming continuously into Frigate's recorder or burning background cycles when nobody was watching.
 
@@ -84,18 +70,12 @@ Three small details make it livable in daily use:
 
 A 45-second continuous `ffmpeg` soak test passed with the 10-second heartbeat keeping the peer alive (`SOAK_45S_OK`), `ffprobe` confirmed `hevc 1920x1080` + `aac 16000 Hz mono`, and the live feed opened cleanly in the Home Assistant Android app, Google Home, and on the TV.
 
----
+## What's running and what's next
 
-## 4. Next Up: Pure-Python Upstream PR
+`nooie-p2p.service` is running on `pi5` now, feeding `go2rtc` on demand so the camera stays idle until someone actually opens the stream in Home Assistant or on the TV.
 
-Using `ctypes` against `libenet.so.7` and shelling out to `ffmpeg` works nicely on a Debian `pi5` host, but it won't fly upstream in `ltrgoddard/nooie-proxy`: Home Assistant OS and Docker containers run on Alpine (`musl`), where `libenet7` isn't installed by `pip`.
-
-The clean upstream path is already mapped out:
+Using `ctypes` against `libenet.so.7` and shelling out to `ffmpeg` works fine on a Debian host, though it won't fly upstream in `ltrgoddard/nooie-proxy`: Home Assistant OS and Docker containers run on Alpine (`musl`), where `libenet7` isn't installed by `pip`. To turn this into a clean upstream PR, there are three pieces left to swap out:
 
 * **Pure-Python ENet client (`~250` lines):** Just the single-peer subset of ENet 1.3.x (`CONNECT`, `VERIFY_CONNECT`, `ACKNOWLEDGE`, `SEND_RELIABLE` on channel `1`, `SEND_UNRELIABLE`/`SEND_FRAGMENT`, `PING`, `DISCONNECT`) using `asyncio`/`socket` + `struct`.
 * **In-process muxing with `PyAV`:** `nooie-proxy` already depends on `av`, which can mux decrypted HEVC + G.711 A-law straight to MPEG-TS without spawning `ffmpeg`.
 * **Automatic fallback:** Try WebRTC (`create_session` + `rtc.py`) first, and fall back to legacy Apeman P2P on `code=1104` or 30-second timeout (plus a `--transport auto|webrtc|legacy` CLI flag).
-
----
-
-Five years locked in a vendor app. No RTSP. No ONVIF. Just an unstripped `.so`, a 20-year-old game networking library, and 256 bytes of Twofish between a forgotten camera and the living room TV.

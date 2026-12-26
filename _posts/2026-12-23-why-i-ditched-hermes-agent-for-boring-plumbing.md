@@ -10,36 +10,35 @@ Install friction. Clunky UI and config. Sluggish responses. Memory files piling 
 
 Halfway through wiring up the bot token, I realised I already had the thing I was trying to build. It was quieter, cheaper, synced across two machines, and didn't ask for a single extra API key.
 
-## The Agent Monolith
+## The problem with an all-in-one daemon
 
-There's a real temptation right now to treat every AI workflow as a platform problem. You want an assistant that remembers your setup, works from your phone, and survives between sessions, so you install a sprawling framework to own all of it at once.
+It's tempting to treat every AI workflow as a platform problem. You want an assistant that remembers your setup, works from your phone, and survives between sessions, so you install a sprawling framework to own all of it at once: messaging gateway, memory store, scheduling loop, tool execution, and a pile of raw API tokens inside one long-running process.
 
-That's **the Agent Monolith**: one long-running daemon that swallows your messaging gateway, your memory store, your scheduling loop, your tool execution, and a pile of raw API tokens in one place.
-
-It looks impressive in a demo. In daily use, it creates three immediate papercuts:
+It looks neat in a demo, but in daily use it creates three immediate headaches:
 
 1. **Another secret pile to protect.** Just like I wrote in [Your Keyring Is on the Other Monitor](/your-keyring-is-on-the-other-monitor), jamming every token you own into one plaintext `.env` file makes the blast radius bigger than it needs to be.
-2. **The API Key Detour.** You already pay for a flat-rate subscription (Antigravity, Claude Code, Codex), yet the monolith wants raw pay-per-token API keys before it will even say hello.
-3. **Trapped state.** Your agent's "brain" lives inside local files and a SQLite database on one machine. Spin up a second laptop and you're suddenly figuring out how to sync an opaque state directory instead of running `git pull`.
+2. **Paying twice for models.** You already pay for a flat-rate subscription (Antigravity, Claude Code, Codex), yet the gateway wants raw pay-per-token API keys before it will even say hello.
+3. **Trapped state.** Your agent's memory lives inside local files and a SQLite database on one machine. Spin up a second laptop and you're suddenly figuring out how to sync an opaque state directory instead of running `git pull`.
 
-## A fair look at Hermes Agent
+## What Hermes Agent actually gets right
 
-Credit where it's due: [Hermes Agent](https://github.com/NousResearch/hermes-agent) (~275k stars) earned its hype by tackling the right problem (agent amnesia) with real engineering rather than vibes:
+Credit where it's due: [Hermes Agent](https://github.com/NousResearch/hermes-agent) earned its popularity by tackling agent amnesia with real engineering rather than vibes:
 
 - **Three-tier memory:** capped `USER.md` and `MEMORY.md` files (around 2,200 characters, failing strictly on overflow instead of silently evicting old facts) plus local SQLite FTS5 search over past session transcripts.
 - **Autonomous skill creation:** after completing a multi-step task, it extracts what worked and writes a reusable Markdown skill straight into `~/.hermes/skills/`.
 - **Single-process gateway and cron:** Telegram, Discord, Slack, WhatsApp, Signal, and scheduled jobs all live in one daemon.
 - **Flexible sandboxes:** local execution, Docker, SSH, Modal, Daytona, and Vercel backends out of the box.
 
-That is a genuinely clever piece of software. If you want one self-contained box that learns passively without you thinking about it, and you're already living on API keys, Hermes makes a lot of sense.
+If you want one self-contained box that learns passively without you thinking about it, and you're already living on API keys, Hermes makes a lot of sense.
 
 For how I actually work, the trade-offs ran the wrong way. I didn't want a clever daemon deciding what counted as durable knowledge behind my back. I wanted my existing tools wired together cleanly.
 
 ## What I run instead: boring plumbing
 
-Everything I wanted from Hermes Agent already existed as small, composable pieces I understood end to end:
+Everything I wanted from Hermes Agent already existed as small, composable pieces I understood end to end.
 
-### 1. Memory lives in Git (`context/` + `conf/`)
+### Memory lives in Git (`context/` + `conf/`)
+
 Instead of local SQLite files and auto-mutating memory caps, state lives in two plain Git repositories:
 
 ```text
@@ -52,9 +51,10 @@ Instead of local SQLite files and auto-mutating memory caps, state lives in two 
 └── reports/             # deep dives and ongoing project context
 ```
 
-Clone those two repos on a fresh machine (Linux or macOS) and you get the exact same environment, the exact same skills, and the exact same institutional memory in under a minute. Every change is a readable diff. If an agent gets something wrong, `git revert` fixes it immediately.
+Clone those two repos on a fresh machine (Linux or macOS) and you get the exact same environment, skills, and institutional memory in under a minute. Every change is a readable diff. If an agent gets something wrong, `git revert` fixes it immediately.
 
-### 2. "Self-learning" is just an `AGENTS.md` rule
+### "Self-learning" is just an `AGENTS.md` rule
+
 Passive learning is the one genuinely neat trick Hermes ships by default. You trade that automation for something simpler and cleaner: explicit instructions telling your agent *when* to write things down.
 
 ```markdown
@@ -66,9 +66,10 @@ Passive learning is the one genuinely neat trick Hermes ships by default. You tr
   `INDEX.md`, and commit the change.
 ```
 
-That takes five lines, not a closed-loop memory engine. It's slightly more hands-on (you occasionally nudge it, or review what it commits), and the upside is huge: zero bloated noise, zero hallucinated "facts" silently stuck in a 2,200-character buffer. Signal stays high.
+That takes five lines, not a closed-loop memory engine. It's slightly more hands-on (you occasionally nudge it, or review what it commits), and the upside is huge: zero bloated noise, and no hallucinated "facts" silently stuck in a 2,200-character buffer. Signal stays high.
 
-### 3. Remote reach via Tailscale, Herdr, Ovis, and Telegram
+### Remote reach via Tailscale, Herdr, Ovis, and Telegram
+
 You don't need a monolithic multi-platform gateway to talk to your agent from anywhere:
 
 - **At the desk:** Antigravity running straight against the workspace.
@@ -77,10 +78,11 @@ You don't need a monolithic multi-platform gateway to talk to your agent from an
 
 Every piece does one job. If Telegram goes down or I reboot one machine, the other machine and SSH sessions keep humming along untouched.
 
-### 4. Subscription usage out of the box
-This is the underrated win. Connecting Telegram directly to Antigravity means I get my existing subscription usage cleanly out of the box. No juggling OpenRouter balances. No minting separate provider API keys. No surprise bills from a chatty loop at 3am.
+### Subscription usage out of the box
 
-## The maths
+This is the underrated win. Connecting Telegram directly to Antigravity means I get my existing subscription usage cleanly out of the box: no juggling OpenRouter balances, no minting separate provider API keys, and no surprise bills from a chatty loop at 3am.
+
+## How the two setups compare
 
 | | Hermes Agent | Git + Boring Plumbing |
 | :--- | :--- | :--- |
@@ -93,16 +95,16 @@ This is the underrated win. Connecting Telegram directly to Antigravity means I 
 | **Rollback on bad memory** | Manual file/DB edits | `git revert` |
 | **Failure blast radius** | One gateway process holds everything | Isolated tools; nothing takes the rest down |
 
-The honest trade-off is right there in the "Learning loop" row: Hermes captures things automatically without asking. My setup asks for a bit of intention. In return, I keep full visibility over what the agent remembers, full control over my credentials, two machines in exact sync, and zero API-key tax.
+The honest trade-off is right there in the "Learning loop" row: Hermes captures things automatically without asking, while my setup asks for a bit of intention. In return, I keep full visibility over what the agent remembers, full control over my credentials, two machines in exact sync, and zero API-key tax.
 
-## The takeaway
+## Where it stands
 
-You probably don't need an autonomous agent framework running in the background of your life.
+Both laptops run off the same `conf/` and `context/` repos now, with Antigravity, Herdr, Ovis, and the Telegram bot wired up over Tailscale. I still occasionally have to remind an agent to update `INDEX.md` after a long debugging session, which is fine; I'd rather nudge it once than audit an opaque SQLite store.
 
-You need two Git repos, a Tailscale mesh, a terminal multiplexer, and five lines of `AGENTS.md`.
+If you want to try the same pattern without installing another framework:
 
 ```bash
 git clone <your-conf-repo> ~/conf
 git clone <your-context-repo> ~/sandbox/context
-# Add INDEX.md + AGENTS.md. Skip the .env sprawl. Keep your subscription.
+# Add INDEX.md + AGENTS.md, skip the .env sprawl, and keep your subscription.
 ```

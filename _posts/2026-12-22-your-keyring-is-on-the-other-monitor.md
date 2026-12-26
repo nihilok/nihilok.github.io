@@ -10,30 +10,30 @@ Nothing happens. Five seconds. Thirty seconds. No error, no prompt, no cursor.
 
 Then you walk into the office and find a tiny Qt dialog politely asking you to unlock `kdewallet` on a Wayland monitor nobody is looking at.
 
-## The Ghost Dialogue
+## Why desktop keyrings hang over SSH
 
-That's **the Ghost Dialogue**. Your CLI tool did the "responsible" thing and asked the OS keyring for a secret. The OS keyring did the "desktop" thing and popped up a GUI prompt on a screen you aren't sitting in front of.
+Your CLI tool did the "responsible" thing and asked the OS keyring for a secret. The OS keyring did the "desktop" thing and popped up a GUI prompt on a screen you aren't sitting in front of.
 
 Over SSH, it looks like a hang. Under an AI agent or a cron job, it looks like a timeout and a retry loop.
 
 So people give up. They dump every password they own into `~/.env` or `~/.env.secrets`, export it from `.zshrc`, and move on with their lives. Five minutes later, every random subprocess spawned by your shell (linters, npm postinstall scripts, build tools) inherits your mail server password in `os.environ` like it's a welcome gift.
 
-The fix isn't picking one magic vault. It's drawing a hard line: **at worst, a credential is readable only by your user (`chmod 600`) in a dedicated file nobody sources globally. At best, it's encrypted at rest and unlocks straight in your terminal.**
+The fix isn't picking one magic vault. It's drawing a hard line: at worst, a credential is readable only by your user (`chmod 600`) in a dedicated file nobody sources globally; at best, it's encrypted at rest and unlocks straight in your terminal.
 
-## A fair look at the obvious options
+## The obvious options (and where they trip up)
 
 Before rolling your own lookup order, it's worth being honest about what already exists:
 
 - **macOS Keychain (`security`)** actually deserves credit here. Unlike KWallet, `security unlock-keychain` and `security find-generic-password` work cleanly over SSH in a terminal. Even so, it still surprises you with prompts depending on whether the login keychain is locked, how the item's access-control list was created, and whether it's an application password or something tied to a specific binary asking for "Allow" / "Always Allow". Handy on a Mac, not quite a unified cross-platform answer.
-- **KWallet / `secret-tool` (Linux)** is brilliant inside a live desktop session. If the wallet is already unlocked and `DBUS_SESSION_BUS_ADDRESS` points at that bus, lookups are silent. If the wallet is locked over plain SSH, there is no terminal unlock flag for `kwallet-query`: you get the Ghost Dialogue.
-- **[age](https://github.com/FiloSottile/age) (~24k stars)** is genuinely lovely. Small binary, modern crypto, zero PGP quirks, far cleaner UX than GPG. The only catch is that it isn't pre-installed on every box and doesn't ship with a built-in passphrase cache daemon.
-- **[sops](https://github.com/getsops/sops) (~24k stars)** is the gold standard if you're committing encrypted YAML or JSON to a shared repo and want clean diffs backed by KMS or age keys. For one personal JSON file shared between two laptops, it's bringing a crane to hang a picture frame.
+- **KWallet / `secret-tool` (Linux)** is brilliant inside a live desktop session. If the wallet is already unlocked and `DBUS_SESSION_BUS_ADDRESS` points at that bus, lookups are silent. If the wallet is locked over plain SSH, there is no terminal unlock flag for `kwallet-query`: you get the hidden GUI prompt.
+- **[age](https://github.com/FiloSottile/age)** is genuinely lovely: small binary, modern crypto, zero PGP quirks, far cleaner UX than GPG. The only catch is that it isn't pre-installed on every box and doesn't ship with a built-in passphrase cache daemon.
+- **[sops](https://github.com/getsops/sops)** is the gold standard if you're committing encrypted YAML or JSON to a shared repo and want clean diffs backed by KMS or age keys. For one personal JSON file shared between two laptops, it's bringing a crane to hang a picture frame.
 - **`pass`** wraps GPG and Git into a tidy password tree. Respectable, battle-tested, slightly more scaffolding than a single-file tool needs.
 - **A global `~/.env.secrets`** works everywhere with zero prompts. It also sprays every secret into every child process your shell ever spawns.
 
 **GPG** is the unglamorous tool that's already sitting on your machine (or one package away), handles terminal-only unlocking over SSH, and caches passphrases via `gpg-agent` so you aren't typing them before every command.
 
-## Step 1: Encrypt without polluting shell history
+## Encrypting without polluting shell history
 
 Don't do this with `echo` or `printf` on the command line. Even with a leading space in Zsh/Bash (assuming `HISTCONTROL` or `HIST_IGNORE_SPACE` is set), passwords full of quotes and backslashes are a quoting accident waiting to happen.
 
@@ -60,9 +60,9 @@ rm -f ~/creds.json
 
 *(If a password contains `\` or `"`, escape it as `\\` or `\"`. For Gmail, always use a revocable App Password, never your main account password.)*
 
-## Step 2: Keep GPG inside the terminal
+## Keeping GPG inside the terminal
 
-Left to its own defaults, GPG will cheerfully try whatever GUI `pinentry` is configured on your desktop, which puts you straight back at the Ghost Dialogue over SSH.
+Left to its own defaults, GPG will cheerfully try whatever GUI `pinentry` is configured on your desktop, which puts you straight back at the off-screen prompt over SSH.
 
 Two flags fix it:
 
@@ -85,14 +85,14 @@ max-cache-ttl 7200
 
 Reload the agent with `gpgconf --reload gpg-agent`.
 
-## Step 3: A cross-platform lookup order that fails loudly
+## A cross-platform lookup order that fails loudly
 
 You don't need to pick *either* GPG *or* a keyring *or* an unattended file. Give every script and tool the same predictable lookup order (strict at the top, convenient at the bottom, and zero silent hangs):
 
 1. **Explicit env override** (`MY_TOOL_PASSWORD_<ACCOUNT>` or `MY_TOOL_PASSWORD`): for one-off test runs, never exported globally.
 2. **Dedicated config directory** (`~/.config/<tool>/`):
    - `credentials.gpg`: decrypted with `--pinentry-mode loopback` (`--batch` if non-TTY).
-   - `config.toml`: for genuinely unattended cron jobs or agents. **Refuse to read any password from it unless permissions are `0600` or stricter.**
+   - `credentials.json` (or `config.toml`): for genuinely unattended cron jobs or agents. **Refuse to read any password from it unless permissions are `0600` or stricter.**
 3. **OS keyring**: macOS `security find-generic-password`, Linux `secret-tool`. **Skipped automatically when `SSH_CONNECTION` or `SSH_TTY` is set**, with a 5-second timeout so a locked desktop wallet can never stall an SSH session.
 4. **`getpass()`**: **only** if steps 1–3 returned nothing *and* `stdin` is a TTY. **Never** fall back to `getpass()` after an authentication failure; if a stored password is wrong, fail loudly naming the account and which backend supplied it.
 
@@ -168,23 +168,23 @@ def get_secret(service: str, account: str, username: str) -> tuple[str, str]:
 
 *(Note the `--dry-run` rule too: a `--list-accounts` or `--dry-run` flag should report which credential files exist without actually decrypting GPG or querying the keyring. Nothing ruins a quick sanity check like an unexpected prompt.)*
 
-## The maths
+## Trade-offs at a glance
 
 | Approach | Encrypted at rest | Works over SSH | Agent / cron safe | Leaks into subprocess `env` | Behaviour on failure |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | Global `~/.env.secrets` | No (`0600`) | Yes | Yes | **Yes (every child)** | Auth fails |
 | Dedicated `0600` file | No (`0600`) | Yes | Yes | No | Refuses if mode > `0600` |
-| KWallet / `secret-tool` | Yes | Only if already unlocked | No (GUI prompt) | No | Hangs on Ghost Dialogue |
+| KWallet / `secret-tool` | Yes | Only if already unlocked | No (GUI prompt) | No | Hangs on off-screen GUI prompt |
 | macOS Keychain | Yes | Mostly (`unlock-keychain`) | Sometimes (ACL prompts) | No | Prompt or denied |
 | **GPG loopback + lookup order** | **Yes** (or `0600` fallback) | **Yes (terminal prompt)** | **Yes** (`--batch` + cache or `0600`) | **No** | **Fails fast with source** |
 
-And here's the honest trade-off to keep in mind: if a script must run at 3am with nobody at a keyboard and an empty `gpg-agent` cache, encrypted-at-rest without a human or a hardware key eventually hits a wall. You either cache the unlock or fall back to a dedicated `0600` file for that single tool. Keeping the file isolated inside `~/.config/<tool>/` and enforcing the `0600` check means you make that decision *per secret*, not for your entire shell environment.
+And here's the honest catch: if a script must run at 3am with nobody at a keyboard and an empty `gpg-agent` cache, encrypted-at-rest without a human or a hardware key eventually hits a wall. You either cache the unlock or fall back to a dedicated `0600` file for that single tool. Keeping the file isolated inside `~/.config/<tool>/` and enforcing the `0600` check means you make that decision *per secret*, not for your entire shell environment.
 
-## The takeaway
+## What's running now
 
-Stop handing every password to every subprocess because your keyring lives on the wrong monitor.
+My local mail and CLI scripts now use this lookup order with `~/.config/<tool>/credentials.gpg` as the default store, so SSH sessions from the sofa prompt in the terminal instead of hanging on KWallet. Still to tidy: a few older scripts still read `credentials.json` directly rather than going through the shared helper, which I'll fold in next time I touch them.
 
-One encrypted file. One lookup order. No ghost dialogues.
+If you want to test the GPG loopback setup on your own box:
 
 ```bash
 mkdir -p ~/.config/my-tool && chmod 700 ~/.config/my-tool
