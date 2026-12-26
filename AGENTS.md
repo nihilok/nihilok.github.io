@@ -11,15 +11,14 @@ Any AI agent (Claude Code, Cursor, Codex, Antigravity, etc.) operating in this r
 All blog posts, drafts, READMEs, and technical write-ups produced or edited in this repo **MUST** conform to [`STYLE_GUIDE.md`](./STYLE_GUIDE.md).
 
 ### Core Guidelines Summary
-- **The Persona:** *The Pragmatic Senior in the Trenches.* Wry, direct, technically rigorous, humble, zero corporate posturing.
-- **Language:** **British English** throughout (*learnt, behaviour, realised, memorised, apologise, maths*).
-- **Structure:** Follow the **5-Beat Blueprint**:
-  1. *In-Media-Res Cold Open:* Start immediately inside the terminal or failing build. No throat-clearing.
-  2. *Name the Pain:* Coin or use sticky nomenclature (*The Discovery Tax, The Silent Ping, The Godfather Session*).
-  3. *Fair Teardown of Alternatives:* Acknowledge existing tools with respect and star counts; isolate the exact missing edge.
-  4. *The Empirical Contrast:* Provide concrete transcripts or "The Maths" comparison tables.
-  5. *Staccato Punchline:* Close with a short, punchy summary sentence and a direct command/receipt.
-- **The Banned List:** Never use corporate/AI slop: *delve, seamlessly, empower, game-changer, digital landscape, testament to, revolutionizing*.
+- **The Persona:** A UK-based engineer writing from the bench: candid, unpretentious, slightly wry, and practical.
+- **Language:** Default to **British English** where natural (*realised, maths, quid, airing cupboard*), without forcing archaic forms.
+- **Structure (Loose, Not Formulaic):** Let the shape follow the project rather than a rigid 5-beat funnel:
+  1. Open where the friction started (no throat-clearing).
+  2. Show the real detours, workarounds, and trade-offs.
+  3. Compare alternatives honestly before explaining why they didn't fit your setup.
+  4. End with the actual state (what's running, what still needs tidying, and a link/command if there is one).
+- **Punctuation & AI Bleed Check:** Prefer colons, semicolons, and parentheses over em dashes (never unspaced `word—word`). Cut throat-clearing intros, corporate/AI hype (*game-changer, revolutionising, harness the power of, testament to*), over-sanitised prose, and forced symmetry.
 
 ---
 
